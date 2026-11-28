@@ -2754,6 +2754,7 @@ class Streamer:
         behind = None          # seconds the viewer's picture runs behind the schedule
         switched = time.monotonic()
         yt_retries = 0         # quick retries after YouTube refused a stream
+        tape_retries = 0       # quick retries after an archive.org stream fails
         try:
             while not stop.is_set():
                 measured = False
@@ -2816,6 +2817,7 @@ class Streamer:
                 cur.cleanup()
                 if code == 0 and cur.sent:
                     yt_retries = 0
+                    tape_retries = 0
                     # self._retry_counts.clear()  <-- Commented out so retries accumulate correctly
                     cur = (nxt.get() if nxt else None) or self._launch(cid, cur.sched + int(cur.dur * 1000), cur.ts + cur.dur + TS_GAP)
                     nxt = None
@@ -2859,6 +2861,14 @@ class Streamer:
                     cur = self._launch(cid, None, cur.ts + played + TS_GAP)
                     switched = time.monotonic()
                     continue
+                if cur.kind == "tape" and tape_retries < 3:
+                    tape_retries += 1
+                    log.info("[%s] archive.org stream failed, trying again (%d)", cid, tape_retries)
+                    time.sleep(0.5)
+                    cur = self._launch(cid, None, cur.ts + played + TS_GAP)
+                    switched = time.monotonic()
+                    continue
+                tape_retries = 0
                 # Check retry count for this specific schedule timestamp
                 retry_key = cur.sched
                 retries = self._retry_counts.get(retry_key, 0) + 1
