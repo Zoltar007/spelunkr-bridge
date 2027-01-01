@@ -1395,16 +1395,13 @@ class Catalog:
         self._desc_busy = True
 
         def work():
-            cookies_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cookies.txt")
             got = 0
             try:
                 for i in range(0, len(todo), 25):
                     batch = todo[i:i + 25]
                     cmd = [PYTHON, "-m", "yt_dlp", "--no-warnings", "--skip-download",
-                           "--ignore-errors", "--print", "%(id)s\t%(description)s"]
-                    if os.path.isfile(cookies_path):
-                        cmd += ["--cookies", cookies_path]
-                    cmd += ["https://youtube.com/watch?v=" + v for v in batch]
+                           "--ignore-errors", "--print", "%(id)s\t%(description)s"] \
+                          + ["https://youtube.com/watch?v=" + v for v in batch]
                     log.debug("Running metadata fetch command: %s", " ".join(cmd))
                     out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=900, **NO_WINDOW)
                     
@@ -1427,9 +1424,8 @@ class Catalog:
                     dropped = False                  # this pass also finds videos that can't be played at all
                     for line in stderr_output.splitlines():
                         m = re.search(r"ERROR: \[youtube\] ([\w-]{11}): (.+)", line)
-                        msg = m.group(2) if m else ""
-                        if m and "requested format is not available" not in msg.lower() and is_permanent_yt_error(msg):
-                            self.mark_unplayable(m.group(1), msg, refresh=False)
+                        if m and is_permanent_yt_error(m.group(2)):
+                            self.mark_unplayable(m.group(1), m.group(2), refresh=False)
                             dropped = True
                             
                     # Record the current timestamp for everything in this batch so it waits 24h before retrying
@@ -2254,12 +2250,10 @@ class Streamer:
             hit = self._yt.get(vid)
             if hit and time.time() < hit[0]:
                 return hit[1]
-        cookies_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cookies.txt")
         cmd = [PYTHON, "-m", "yt_dlp", "--no-warnings", "--no-playlist",
-               "--cookies", cookies_path,
                "-f", "bv*[height<=%d][vcodec^=avc1]+ba[ext=m4a]/b[height<=%d]/b" % (self.h, self.h), "-j"]
         if shutil.which("node"):
-            cmd += ["--js-runtimes", "node", "--remote-components", "ejs:github"]
+            cmd += ["--js-runtimes", "node"]
         # Ask as YouTube's "simple TV" app first. Links from the full TV app (yt-dlp's usual pick when Node.js
         # is installed) are refused (403) when ffmpeg opens them for some channels' videos; the simple app's
         # aren't. If it can't provide this video, fall back to yt-dlp's normal choice.
